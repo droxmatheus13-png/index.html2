@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TNDFF - Fan Game</title>
+    <style>
+        * { box-sizing: border-box; }
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background: black;
+            color: white;
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* --- TELAS --- */
+        .screen {
+            position: absolute;
+            width: 100%; height: 100%;
+            display: none;
+            z-index: 5;
+        }
+        #main-menu { display: flex; flex-direction: column; padding: 40px; }
+        #game-screen { display: none; }
+
+        /* --- FUNDOS E EFEITOS --- */
+        .background {
+            position: fixed; top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: url('https://r.jina.ai/i/01b87652c7864f198122d2077e62a032') no-repeat center center;
+            background-size: cover;
+            z-index: -2;
+            filter: brightness(0.4);
+        }
+        .static-overlay {
+            position: fixed; top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: url('https://media.giphy.com/media/oEI9uWUicW3BK/giphy.gif');
+            opacity: 0.05;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* --- UI DO MENU --- */
+        h1 { font-size: 1.8rem; text-shadow: 3px 3px #600; animation: flicker 4s infinite; }
+        .menu-options { display: flex; flex-direction: column; gap: 15px; }
+        .btn-ui {
+            background: transparent; border: none; color: #888;
+            font-size: 1.2rem; text-align: left; cursor: pointer;
+            text-transform: uppercase; font-family: inherit;
+        }
+        .btn-ui:hover { color: #fff; padding-left: 10px; }
+
+        /* --- UI DO JOGO --- */
+        .hud { position: absolute; top: 20px; left: 20px; z-index: 6; font-size: 1.2rem; }
+        .cam-label { position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,0.8); padding: 5px; border: 1px solid white; }
+
+        /* --- MAPA E BOTÕES --- */
+        .map-container {
+            position: absolute; bottom: 10px; right: 10px;
+            width: 250px; height: 180px;
+            background: url('https://i.imgur.com/vHqLh7m.jpg') no-repeat; /* Link do seu mapa */
+            background-size: contain; z-index: 8;
+        }
+        .cam-btn {
+            position: absolute; width: 25px; height: 15px;
+            background: rgba(50,50,50,0.9); border: 1px solid #fff;
+            color: white; font-size: 8px; cursor: pointer;
+        }
+        .cam-btn.active { background: #fff; color: #000; }
+
+        /* Posições aproximadas dos botões no seu mapa */
+        #btn-1A { top: 5%; left: 35%; }
+        #btn-1B { top: 25%; left: 30%; }
+        #btn-5 { top: 25%; left: 5%; }
+        #btn-2A { bottom: 25%; left: 35%; }
+
+        /* --- ANIMAÇÃO --- */
+        @keyframes flicker { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        /* --- TELA DE OVERLAY (SETTINGS/ACHIEVEMENTS) --- */
+        .overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); z-index: 20;
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="background" id="bg-img"></div>
+    <div class="static-overlay"></div>
+
+    <div id="main-menu" class="screen" style="display: flex;">
+        <h1>Two Nights at<br>Dinner for Friends<br>and Families</h1>
+        <div class="menu-options">
+            <button class="btn-ui" onclick="startGame()">New Game</button>
+            <button class="btn-ui" onclick="showOverlay('settings')">Settings</button>
+            <button class="btn-ui" onclick="showOverlay('achievements')">Achievements</button>
+        </div>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <div class="hud">
+            Power: <span id="pwr">100</span>%<br>
+            Time: <span id="tm">12</span> AM
+        </div>
+        <div class="cam-label" id="cam-name">CAM 1A - SHOW STAGE</div>
+
+        <div class="map-container">
+            <button id="btn-1A" class="cam-btn active" onclick="changeCam('1A')">1A</button>
+            <button id="btn-1B" class="cam-btn" onclick="changeCam('1B')">1B</button>
+            <button id="btn-5" class="cam-btn" onclick="changeCam('5')">5</button>
+            <button id="btn-2A" class="cam-btn" onclick="changeCam('2A')">2A</button>
+        </div>
+    </div>
+
+    <div id="settings" class="overlay">
+        <h2>SETTINGS</h2>
+        <label>Volume</label> <input type="range">
+        <button class="btn-ui" style="color:red; margin-top:20px" onclick="closeOverlay()">[ BACK ]</button>
+    </div>
+
+    <div id="achievements" class="overlay">
+        <h2>ACHIEVEMENTS</h2>
+        <p>No data found.</p>
+        <button class="btn-ui" style="color:red; margin-top:20px" onclick="closeOverlay()">[ BACK ]</button>
+    </div>
+
+    <script>
+        // --- VARIÁVEIS DO JOGO ---
+        let power = 100;
+        let hour = 12;
+        let currentCam = "1A";
+        let enemyPos = "1A"; // IA começa no palco
+        let aiLevel = 5;
+
+        // --- FUNÇÕES DE NAVEGAÇÃO ---
+        function startGame() {
+            document.getElementById('main-menu').style.display = 'none';
+            document.getElementById('game-screen').style.display = 'block';
+            document.getElementById('bg-img').style.filter = "brightness(0.2)";
+            gameLoop();
+        }
+
+        function showOverlay(id) { document.getElementById(id).style.display = 'flex'; }
+        function closeOverlay() { 
+            document.getElementById('settings').style.display = 'none'; 
+            document.getElementById('achievements').style.display = 'none'; 
+        }
+
+        // --- LÓGICA DO JOGO ---
+        function changeCam(camId) {
+            currentCam = camId;
+            document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn-'+camId).classList.add('active');
+            document.getElementById('cam-name').innerText = "CAM " + camId;
+            
+            // Reduz energia ao trocar
+            power -= 0.5;
+            updateHUD();
+        }
+
+        function updateHUD() {
+            document.getElementById('pwr').innerText = Math.floor(power);
+            if(power <= 0) alert("Out of Power!");
+        }
+
+        // --- IA E CICLO DE TEMPO ---
+        function gameLoop() {
+            // Energia desce
+            setInterval(() => {
+                power -= 0.1;
+                updateHUD();
+            }, 4000);
+
+            // Horário passa
+            setInterval(() => {
+                hour++;
+                if(hour > 12) hour = 1;
+                document.getElementById('tm').innerText = hour;
+                if(hour === 6) alert("6 AM - YOU WIN!");
+            }, 60000); // 1 minuto real = 1 hora no jogo
+
+            // Movimento da IA
+            setInterval(() => {
+                let moveChance = Math.random() * 20;
+                if(moveChance < aiLevel) {
+                    if(enemyPos === "1A") enemyPos = "1B";
+                    else if(enemyPos === "1B") enemyPos = "5";
+                    else if(enemyPos === "5") enemyPos = "2A";
+                    console.log("Enemy is at: " + enemyPos);
+                }
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
